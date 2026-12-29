@@ -6,6 +6,8 @@ A tiny macOS menu-bar dictation app powered by [tinyasr](https://github.com/dkar
 speak, release — the audio is transcribed on-device and the text is pasted where your cursor is. No account, no
 cloud, no audio leaves your Mac.
 
+Maintained by [@caliperdynamics](https://github.com/caliperdynamics).
+
 ## Install (download)
 
 Works on **Apple silicon Macs (M1 or later) running macOS 15 or later**.
@@ -18,7 +20,7 @@ Works on **Apple silicon Macs (M1 or later) running macOS 15 or later**.
 
 ### First launch: allow the app
 
-This build is ad hoc signed and has not been notarized.
+The public DMGs use ad hoc signing and are not notarized.
 If macOS says **“TinyDictate” Not Opened**, proceed only if you trust the download.
 
 1. Click **Done** in the warning.
@@ -39,7 +41,7 @@ Skip or close the guide at any time. To revisit the guide, double-click TinyDict
 
 ### Updates
 
-Install the latest DMG manually once. Versions 0.2.0 and later include Sparkle. Turn on **Automatically check for updates on GitHub** during
+If you installed a previous Apple Development build, quit it and install the new DMG manually once. The new bundle ID has separate preferences and vocabulary. You may need to grant permissions again. Versions 0.2.0 and later include Sparkle. Turn on **Automatically check for updates on GitHub** during
 setup to let Sparkle periodically check for new versions. Checks are off by default.
 You can also choose **Settings → Check for Updates…**. Choose **Install and Relaunch**
 when an update is available. Sparkle verifies the download using Tiny Dictate's embedded
@@ -239,6 +241,15 @@ Create a distributable DMG:
 ./package.sh    # -> dist/TinyDictate-<version>.dmg
 ```
 
+For a local rebuild that keeps an older installation’s preferences and permission identity, use the same signing certificate and run
+```sh
+LOCAL_BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw /Applications/TinyDictate.app/Contents/Info.plist)" ./build.sh
+```
+
+`package.sh` ignores local signing and bundle overrides. It uses the project bundle ID and
+ad hoc signing to keep personal certificates out of the DMG. Permission grants may reset
+after replacement. The new update feed is separate from the original installation to avoid an automatic change of identity.
+
 The first build downloads the pinned Sparkle SDK and verifies its SHA-256 checksum.
 Packaging uses Python 3 and installs dmgbuild into an isolated environment in `build/`.
 With the app built, run `Tests/Setup/run.sh` on a logged-in Mac with ffmpeg installed to verify
@@ -256,7 +267,7 @@ apps and an ephemeral signing key on localhost.
 3. Verify the final assets together with `xcrun swift scripts/VerifyUpdate.swift dist/tinydictate-appcast.xml`.
    Regenerate the feed if the DMG changes.
 4. Publish the corresponding source and both assets in the same stable GitHub release
-   using the matching version, e.g. `gh release create vX.Y.Z dist/TinyDictate-X.Y.Z.dmg dist/tinydictate-appcast.xml --latest`.
+   using the matching version, e.g. `gh release create vX.Y.Z dist/TinyDictate-X.Y.Z.dmg dist/tinydictate-appcast.xml dist/appcast.xml --latest`.
    The installed app uses the latest release's `tinydictate-appcast.xml` asset. A missing asset breaks checks.
 
 Sparkle signatures authenticate updates independently of Apple notarization.

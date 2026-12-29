@@ -24,11 +24,10 @@ plutil -replace CFBundleIdentifier -string "org.example.TinyDictateTest.$(uuidge
 plutil -replace SUFeedURL -string http://127.0.0.1:48372/appcast.xml "$info"
 while [ ! -f public ]; do kill -0 "$fixture"; sleep .1; done
 plutil -replace SUPublicEDKey -string "$(cat public)" "$info"
-identity=$(security find-identity -v -p codesigning | awk -F'"' '/"Apple Development: / {print $2; exit}')
 for version in 1 2; do
     plutil -replace CFBundleVersion -string "$version" "$info"
     plutil -replace CFBundleShortVersionString -string "$version" "$info"
-    codesign -fs "${identity:--}" "$app"
+    codesign -fs - "$app"
     if [ "$version" = 1 ]; then ditto "$app" old.app; fi
 done
 mv "$app" stage/

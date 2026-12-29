@@ -87,6 +87,8 @@ Use it to A/B beam (`--beam`), context bias score (`--score`) and inference chan
 Samantha + Aman voices): clean 15.4% WER, quiet 14.7%, noise 21.2%, truncated 16.7%, overall 17.0% — dominated by
 hard proper nouns (TinyDictate, SwiftUI, Xcode, Caliper Dynamics). Source: `Sources/Bench.swift`.
 
+For local rebuilds of older installations, set `LOCAL_BUNDLE_ID` from the installed Info.plist as described in README.md. Packaging always uses the project ID and ad hoc signing.
+
 Package a distributable DMG (runs `build.sh`, stages the app with an Applications symlink):
 
 ```sh

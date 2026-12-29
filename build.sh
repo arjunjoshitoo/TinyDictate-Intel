@@ -30,6 +30,12 @@ xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx15.0 \
   "$ROOT"/Sources/*.swift
 
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+if [ -n "${LOCAL_BUNDLE_ID:-}" ]; then
+  if [ "$LOCAL_BUNDLE_ID" != "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" ]; then
+    plutil -replace SUFeedURL -string 'https://github.com/caliperdynamics/TinyDictate/releases/latest/download/appcast.xml' "$APP/Contents/Info.plist"
+  fi
+  plutil -replace CFBundleIdentifier -string "$LOCAL_BUNDLE_ID" "$APP/Contents/Info.plist"
+fi
 cp "$ROOT/Resources/AppIcon.icns" "$ROOT/Resources/Mark.svg" "$RES/"
 ditto "$ROOT/Resources/Integrations" "$RES/Integrations"
 mkdir -p "$RES/sounds"
@@ -44,10 +50,10 @@ gzip -dc "$TINYASR/models/silero_vad.onnx.gz" > "$RES/models/silero_vad.onnx"
 gzip -dc "$TINYASR/models/tinypar.tpar.gz" > "$RES/models/tinypar.tpar"
 
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/"Apple Development: / {print $2; exit}')}"
-if [ -n "$IDENTITY" ] && security find-identity -v -p codesigning | grep -qF -- "$IDENTITY"; then
-  codesign --force --sign "$IDENTITY" --identifier com.caliperdynamics.tinydictate "$APP"
-else
-  echo "signing identity not found; ad-hoc signing (permission resets on rebuild)" >&2
-  codesign --force --sign - --identifier com.caliperdynamics.tinydictate "$APP"
+if [ -z "$IDENTITY" ]; then
+  echo "No signing identity found. Using ad hoc signing." >&2
+  IDENTITY=-
 fi
+# codesign takes its identifier from the built Info.plist.
+codesign --force --sign "$IDENTITY" "$APP"
 echo "Built $APP (model: $MODEL)"

@@ -2,7 +2,13 @@
 # Package the app. Release signing is separate so contributors need no private key.
 set -eu
 cd "$(dirname "$0")"
-SIGN_IDENTITY=- ./build.sh
+# Never embed a local developer certificate or legacy bundle ID in the DMG.
+LOCAL_BUNDLE_ID= SIGN_IDENTITY=- ./build.sh
+app=build/TinyDictate.app
+codesign --verify --deep --strict "$app"
+codesign -dv "$app" 2>&1 | grep -qx 'Signature=adhoc'
+test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = \
+     "$(plutil -extract CFBundleIdentifier raw Resources/Info.plist)"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
 OUT="dist/TinyDictate-$VERSION.dmg"
 mkdir -p dist
