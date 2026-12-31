@@ -51,7 +51,7 @@ maintained by [@arjunjoshitoo](https://github.com/arjunjoshitoo).
 This fork's DMGs are built for **Intel Macs running macOS 15 or later**. On an Apple silicon Mac, use the
 [upstream releases](https://github.com/caliperdynamics/TinyDictate/releases/latest) instead.
 
-1. Go to the [Releases](../../releases/latest) page and download the latest **`TinyDictate-<version>.dmg`**.
+1. Go to the [Releases](../../releases/latest) page and download the latest **`TinyDictate-Intel-<version>.dmg`**.
 2. Open the downloaded DMG (double-click it).
 3. Drag **TinyDictate** onto the **Applications** folder in the window.
 4. Open **Applications** and launch **TinyDictate**. It lives in the menu bar (a small waveform mark); it has no
