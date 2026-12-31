@@ -1,16 +1,55 @@
 <img src="Resources/AppIcon.svg" width="112" alt="Tiny Dictate">
 
-# Tiny Dictate
+# Tiny Dictate for Intel Macs
+
+> **This is an unofficial fork of [Tiny Dictate](https://github.com/caliperdynamics/TinyDictate) by
+> [@caliperdynamics](https://github.com/caliperdynamics) that also runs on Intel Macs.** The original app is built
+> only for Apple silicon (M1 or later). This fork builds natively on Intel as well and fixes the problems that came
+> up on an Intel MacBook Pro. All credit for the app goes to the original authors. Report Intel-specific problems
+> here, everything else upstream.
+
+## Why this fork exists
+
+Upstream Tiny Dictate is built and released for Apple silicon only: its build script hard-codes an `arm64` target
+and the published DMGs contain no Intel code, so they will not launch on an Intel Mac. The speech engine itself,
+[tinyasr](https://github.com/dkaraush/tinyasr), already has x86_64 SIMD kernels (AVX2, AVX-512 VNNI and others), so
+nothing stops the app from running on Intel once it is built for it.
+
+Changes in this fork (December 2026), in line with GPL-3.0 section 5(a):
+
+- **Builds for the Mac you are on.** `build.sh` targets the host architecture (`uname -m`) instead of `arm64`, so the
+  same source builds natively on Intel (`x86_64`) and Apple silicon. Set `ARCH=` to override.
+- **No crash when you press Option.** After choosing a microphone, the app read a stale sample rate (44.1 kHz) while
+  the hardware ran at 48 kHz, and macOS threw an exception the moment recording started. It now uses the
+  microphone's actual input format.
+- **Recording no longer stops on its own.** AVAudioEngine stops delivering audio whenever macOS reconfigures audio
+  devices, for example when AirPods switch between music and headset mode. Recordings stopped after a sentence or
+  two, or captured nothing after the Mac had been idle for a while. Capture now uses an input-only Audio Queue,
+  which is not affected by those changes, plus a watchdog that reopens the microphone if audio ever stops arriving.
+- **Built-in microphone by default.** In **Automatic** mode the app always records from the Mac's built-in
+  microphone instead of AirPods or other headsets. Pick another microphone from the menu to override this.
+- **Redesigned recording pill.** A black, borderless pill with cream audio bars rises from the bottom centre of the
+  screen (above the Dock) and slides away when done. That suits Macs without a notch.
+- **Update checks point at this fork.** The update feed is this repository's releases, so the app never offers to
+  replace itself with an upstream Apple-silicon-only build (see [Updates](#updates)).
+
+Measured on a 2019 MacBook Pro (Intel Core i9-9980HK, macOS 15): a 4-second dictation is transcribed in about
+0.6 s and a 23-second one in about 3.2 s, all on-device. The app with its model takes about 46 MB on disk and
+120–190 MB of memory.
+
+## About Tiny Dictate
 
 A tiny macOS menu-bar dictation app powered by [tinyasr](https://github.com/dkaraush/tinyasr). Hold **Option (⌥)**,
 speak, release — the audio is transcribed on-device and the text is pasted where your cursor is. No account, no
 cloud, no audio leaves your Mac.
 
-Maintained by [@caliperdynamics](https://github.com/caliperdynamics).
+Tiny Dictate is created and maintained by [@caliperdynamics](https://github.com/caliperdynamics). This Intel fork is
+maintained by [@arjunjoshitoo](https://github.com/arjunjoshitoo).
 
 ## Install (download)
 
-Works on **Apple silicon Macs (M1 or later) running macOS 15 or later**.
+This fork's DMGs are built for **Intel Macs running macOS 15 or later**. On an Apple silicon Mac, use the
+[upstream releases](https://github.com/caliperdynamics/TinyDictate/releases/latest) instead.
 
 1. Go to the [Releases](../../releases/latest) page and download the latest **`TinyDictate-<version>.dmg`**.
 2. Open the downloaded DMG (double-click it).
@@ -41,7 +80,11 @@ Skip or close the guide at any time. To revisit the guide, double-click TinyDict
 
 ### Updates
 
-If you installed a previous Apple Development build, quit it and install the new DMG manually once. The new bundle ID has separate preferences and vocabulary. You may need to grant permissions again. Versions 0.2.0 and later include Sparkle. Turn on **Automatically check for updates on GitHub** during
+**In this fork:** releases are not signed with upstream's Sparkle key, so **Check for Updates…** cannot install
+them. Watch this repository's [Releases](../../releases) page and install new DMGs by hand. The update feed points
+here so that the app never replaces itself with an upstream Apple-silicon-only build.
+
+Upstream notes: if you installed a previous Apple Development build, quit it and install the new DMG manually once. The new bundle ID has separate preferences and vocabulary. You may need to grant permissions again. Versions 0.2.0 and later include Sparkle. Turn on **Automatically check for updates on GitHub** during
 setup to let Sparkle periodically check for new versions. Checks are off by default.
 You can also choose **Settings → Check for Updates…**. Choose **Install and Relaunch**
 when an update is available. Sparkle verifies the download using Tiny Dictate's embedded
@@ -73,8 +116,8 @@ The menu shows **Allow Tiny Dictate…** only when shortcut access is missing.
 
 - **Hold Option (⌥)** on its own, speak, release. The text is pasted at the cursor.
   - Pressing another key or modifier while holding Option cancels the dictation.
-  - A short sound marks the start and end of recording. A small dotted waveform appears beside the camera notch
-    or, on displays without a notch, in a capsule below the menu bar. It turns into three dots while transcribing.
+  - A short sound marks the start and end of recording. A black pill with audio bars rises from the bottom
+    centre of the screen, ripples while transcribing, then slides away.
 - To dictate again right away, just hold Option and speak: the next text joins the previous one with a space, with
   sentence-aware capitalisation.
 - Menu-bar menu:
@@ -189,17 +232,17 @@ entry in System Settings › Privacy & Security.
 ## Features
 
 - Menu-bar app (no Dock icon) with a waveform logo; `●` while recording, `…` while transcribing.
-- Recording feedback: start / stop / cancel / error sounds and a voice-reactive waveform that turns into three
-  pulsing dots while transcribing and fades out when done.
+- Recording feedback: start / stop / cancel / error sounds and a black pill at the bottom of the screen with
+  voice-reactive bars that ripple while transcribing, then slides away when done.
 - Local recognition with tinyasr (`tinyasr_file_*` full-context pass, beam 16, `TINYDICTATE_BEAM` overrides) on the
   performance cores, with the focused window's title and up to 500 characters before the caret passed as context
   biasing (macOS Accessibility read) so names in the current document are spelled right. Audio is resampled to
-  16 kHz with the mastering-quality sample-rate converter; the Microphone menu picks an input and defaults to the
-  built-in microphone when the system default is a Bluetooth headset.
+  16 kHz with the mastering-quality sample-rate converter; the Microphone menu picks an input and in Automatic
+  mode always uses the built-in microphone.
 - Continuation join across back-to-back dictations: a space is added when needed, the next sentence is capitalised
   after `.?!`, and common clause words stay lowercase when the sentence continues; typing, clicking or switching
   apps ends the continuation.
-- 16 kHz mono capture with `AVAudioEngine` + `AVAudioConverter`; pastes through the clipboard + ⌘V and restores the
+- 16 kHz mono capture with an input-only Audio Queue + `AVAudioConverter`; pastes through the clipboard + ⌘V and restores the
   previous clipboard afterwards.
 - Default model: `en-ru-uk` (English, Russian, Ukrainian, ~32 MiB). Other tinyasr packs can be built in.
 
@@ -210,7 +253,7 @@ commands, architecture notes and gotchas.
 
 Requirements:
 
-- macOS 15+ on Apple silicon with Xcode Command Line Tools and the macOS 26 or newer SDK (`xcrun swiftc`).
+- macOS 15+ on an Intel or Apple silicon Mac with Xcode Command Line Tools and the macOS 26 or newer SDK (`xcrun swiftc`).
 - Rust (stable) to build tinyasr.
 - A checkout of [tinyasr](https://github.com/dkaraush/tinyasr) as a sibling directory (`../tinyasr`) and its native
   library built:
@@ -231,7 +274,8 @@ open /Applications/TinyDictate.app
 
 `build.sh` compiles `Sources/*.swift`, links `libtinyasr.a`, copies the icon and sound cues, decompresses the chosen
 model plus Silero VAD and `tinypar` into `build/TinyDictate.app/Contents/Resources/models/`, and signs the bundle.
-Set `TINYASR=/path/to/tinyasr` if the checkout is elsewhere. It signs with the first available Apple Development
+Set `TINYASR=/path/to/tinyasr` if the checkout is elsewhere. It builds for the host architecture; set `ARCH=x86_64`
+or `ARCH=arm64` to override (tinyasr must be built for the same architecture). It signs with the first available Apple Development
 identity (`SIGN_IDENTITY` overrides it); using the same identity keeps macOS permission grants across rebuilds.
 Without any identity it falls back to ad-hoc signing, and you may need to re-grant permissions after each build.
 
@@ -258,6 +302,9 @@ signature verification, replacement, relaunch and preference retention with disp
 apps and an ephemeral signing key on localhost.
 
 ### Publish an update
+
+These are upstream's release steps. They need upstream's Sparkle private key, which this fork does not have. Fork
+releases are published as a plain DMG on GitHub Releases.
 
 1. Bump both `CFBundleShortVersionString` and the integer `CFBundleVersion` in
    `Resources/Info.plist`. Sparkle compares the integer build number.
@@ -332,13 +379,13 @@ Prints the recognised text on stdout and languages/sample count/timing on stderr
 ```
 Sources/main.swift        menu bar app, menu toggle item, state machine, --selftest
 Sources/Hotkey.swift      CGEventTap flagsChanged monitor (Option hold/release, input activity)
-Sources/Recorder.swift    AVAudioEngine capture, 16 kHz mono conversion, mic level
+Sources/Recorder.swift    Audio Queue capture + watchdog, 16 kHz mono conversion, mic level
 Sources/Transcriber.swift tinyasr C API wrapper (load, context biasing, transcribe, languages)
 Sources/TextComparison.swift word normalization and edit distance
 Sources/Vocabulary.swift  correction observation and local vocabulary
 Sources/Continuation.swift back-to-back dictation join (spacing + sentence caps)
 Sources/CaretSpacing.swift AX read of the character before the caret and focused window title
-Sources/Hud.swift         notch and capsule recording indicators (dotted waveform)
+Sources/Hud.swift         bottom-of-screen recording pill (audio bars)
 Sources/Sounds.swift      start/stop/cancel/error cues (AVAudioPlayer)
 Sources/Paster.swift      clipboard + synthetic ⌘V, clipboard restore
 Sources/Permissions.swift macOS 27.3 post-event / Accessibility permission flow

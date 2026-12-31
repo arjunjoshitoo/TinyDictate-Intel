@@ -1,5 +1,7 @@
 # Agent instructions: build Tiny Dictate
 
+This is the Intel fork of upstream https://github.com/caliperdynamics/TinyDictate. See README.md, "Why this fork exists".
+
 This repository is a small native macOS menu-bar dictation app written in Swift. It links
 [tinyasr](https://github.com/dkaraush/tinyasr) (a Rust static library, GPL-3.0-or-later) for on-device speech
 recognition. Follow these steps to build, run, and verify it from a clean checkout.
@@ -13,7 +15,7 @@ Verify that the installed executable matches the build and that the app is runni
 
 ## Prerequisites
 
-- macOS 15 or later on Apple silicon (arm64).
+- macOS 15 or later on Intel (x86_64) or Apple silicon (arm64). `build.sh` targets the host architecture (`ARCH` overrides).
 - Xcode Command Line Tools (provides `xcrun swiftc`, `codesign`, `hdiutil`, `say`, `PlistBuddy`):
 
   ```sh
@@ -102,10 +104,12 @@ Package a distributable DMG (runs `build.sh`, stages the app with an Application
 - `Sources/Hotkey.swift` — `CGEventTap` on `flagsChanged`/`keyDown`/mouse-down: detects Option held alone
   (start) and released (finish), cancels when another key is pressed while Option is held, bumps the input
   revision for paste continuation (ignores synthetic ⌘V events tagged with `HotkeyMonitor.syntheticMarker`).
-- `Sources/Recorder.swift` — `AVAudioEngine` input tap + `AVAudioConverter` to 16 kHz mono Float32 (mastering
-  quality); selects the microphone from `Microphones`; exposes a smoothed microphone `level` for the HUD.
+- `Sources/Recorder.swift` — input-only Audio Queue + `AVAudioConverter` to 16 kHz mono Float32 (mastering
+  quality); a watchdog reopens the queue if audio stalls. Not AVAudioEngine: it stops delivering audio when macOS
+  reconfigures devices (e.g. AirPods switching profile). Selects the microphone from `Microphones`; exposes a
+  smoothed microphone `level` for the HUD.
 - `Sources/Microphones.swift` — CoreAudio input-device enumeration, Microphone submenu selection, automatic
-  fallback to the built-in mic when the system default input is Bluetooth.
+  mode always uses the built-in mic when there is one.
 - `Sources/Transcriber.swift` — tinyasr C API wrapper: `tinyasr_load_file`, `tinyasr_set_para_file`,
   `tinyasr_set_threads`, `tinyasr_file_new/push/finish/next/free`, `tinyasr_file_set_context` for context biasing
   (focused window title + up to 500 characters before the caret), beam width 16 (`TINYDICTATE_BEAM` overrides),
@@ -115,8 +119,8 @@ Package a distributable DMG (runs `build.sh`, stages the app with an Application
   `SmartSpacing` (space after the caret's previous character).
 - `Sources/CaretSpacing.swift` — Accessibility helpers (`charBeforeCaret`, `focusedWindowTitle`,
   `textBeforeCaret`), used only if the process is AX-trusted.
-- `Sources/Hud.swift` — floating click-through capsule under the menu bar: audio-reactive bars while recording,
-  pulsing dots while transcribing.
+- `Sources/Hud.swift` — floating click-through black pill at the bottom centre of the screen that slides up and
+  away: audio-reactive bars while recording, a rippling wave while transcribing.
 - `Sources/Sounds.swift` — plays `Resources/sounds/{start,stop,cancel,error}.wav`.
 - `Sources/Paster.swift` — clipboard + synthetic ⌘V, clipboard restore, checks posting permission first.
 - `Sources/Permissions.swift` — permission handling:

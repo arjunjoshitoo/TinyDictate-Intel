@@ -1,7 +1,8 @@
 # Third-party notices
 
 Tiny Dictate is licensed under the GNU General Public License, version 3 or later (see `LICENSE`).
-Its corresponding source code is this repository: https://github.com/caliperdynamics/TinyDictate
+Its corresponding source code is this repository: https://github.com/arjunjoshitoo/TinyDictate-Intel
+(an Intel fork of https://github.com/caliperdynamics/TinyDictate).
 
 ## tinyasr
 

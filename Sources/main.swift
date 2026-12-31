@@ -552,7 +552,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func rebuildMicrophoneMenu() {
         microphoneMenu.removeAllItems()
         let automatic = NSMenuItem(title: "Automatic", action: #selector(selectMicrophone(_:)), keyEquivalent: "")
-        automatic.toolTip = "Prefer the built-in microphone when the default input is Bluetooth."
+        automatic.toolTip = "Always use the built-in microphone when there is one."
         automatic.target = self
         automatic.representedObject = 0
         automatic.state = Microphones.selectedChoice() == nil ? .on : .off

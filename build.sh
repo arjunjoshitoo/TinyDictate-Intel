@@ -2,11 +2,13 @@
 # Build TinyDictate.app, linking the static tinyasr library.
 #   TINYASR=/path/to/tinyasr   (default: ../tinyasr)
 #   MODEL=en-ru-uk             model file stem in tinyasr/models
+#   ARCH=x86_64|arm64          target architecture (default: this Mac's)
 set -eu
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 TINYASR="${TINYASR:-$ROOT/../tinyasr}"
 MODEL="${MODEL:-en-ru-uk}"
+ARCH="${ARCH:-$(uname -m)}"
 APP="$ROOT/build/TinyDictate.app"
 RES="$APP/Contents/Resources"
 
@@ -20,7 +22,7 @@ mkdir -p "$APP/Contents/Frameworks"
 ditto "$SDK/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 mkdir -p "$APP/Contents/MacOS" "$RES/models"
 
-xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx15.0 \
+xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macosx15.0" \
   -import-objc-header "$ROOT/Sources/bridging.h" \
   -Xcc -I"$TINYASR/include" \
   -L "$TINYASR/target/release" -ltinyasr \
@@ -32,7 +34,7 @@ xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx15.0 \
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 if [ -n "${LOCAL_BUNDLE_ID:-}" ]; then
   if [ "$LOCAL_BUNDLE_ID" != "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" ]; then
-    plutil -replace SUFeedURL -string 'https://github.com/caliperdynamics/TinyDictate/releases/latest/download/appcast.xml' "$APP/Contents/Info.plist"
+    plutil -replace SUFeedURL -string 'https://github.com/arjunjoshitoo/TinyDictate-Intel/releases/latest/download/appcast.xml' "$APP/Contents/Info.plist"
   fi
   plutil -replace CFBundleIdentifier -string "$LOCAL_BUNDLE_ID" "$APP/Contents/Info.plist"
 fi
@@ -56,4 +58,4 @@ if [ -z "$IDENTITY" ]; then
 fi
 # codesign takes its identifier from the built Info.plist.
 codesign --force --sign "$IDENTITY" "$APP"
-echo "Built $APP (model: $MODEL)"
+echo "Built $APP (model: $MODEL, arch: $ARCH)"

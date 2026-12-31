@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Click-through recording indicator under the menu bar.
+/// Click-through recording indicator that rises from the bottom of the screen.
 final class RecordingHUD {
     enum Mode { case hidden, recording, transcribing }
 
@@ -9,10 +9,12 @@ final class RecordingHUD {
     private let view: HUDView
     private var mode: Mode = .hidden
     private var timer: Timer?
+    private static let size = NSSize(width: HUDView.width, height: HUDView.height)
+    private static let margin: CGFloat = 18   // gap above the Dock or screen edge
+    private static let rise: CGFloat = 14     // slide distance of the pop-up
 
     init() {
-        let size = NSSize(width: 52, height: 28)
-        panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+        panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size),
                         styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered,
                         defer: false)
@@ -23,26 +25,17 @@ final class RecordingHUD {
         panel.hidesOnDeactivate = false
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
-        view = HUDView(frame: NSRect(origin: .zero, size: size))
+        view = HUDView(frame: NSRect(origin: .zero, size: Self.size))
         panel.contentView = view
-        position()
     }
 
-    private func position() {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        if screen.safeAreaInsets.top >= 24,
-           let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea,
-           right.minX > left.maxX, right.width >= 42 {
-            // Overlap the housing's rounded corner. Only the 42 points to
-            // its right contain visible content, entirely within the menu bar.
-            view.attached = true
-            panel.setFrame(NSRect(x: right.minX - 14, y: right.minY,
-                                  width: 56, height: right.height), display: false)
-        } else {
-            view.attached = false
-            panel.setFrame(NSRect(x: screen.frame.midX - 26, y: screen.visibleFrame.maxY - 32,
-                                  width: 52, height: 28), display: false)
-        }
+    /// Bottom centre of the screen with the mouse, above the Dock.
+    private func restingFrame() -> NSRect {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
+        let area = screen.visibleFrame
+        return NSRect(x: (area.midX - Self.size.width / 2).rounded(), y: area.minY + Self.margin,
+                      width: Self.size.width, height: Self.size.height)
     }
 
     /// Feeds the current microphone level (0...1) and mode; call from main thread.
@@ -53,9 +46,12 @@ final class RecordingHUD {
             timer?.invalidate()
             timer = nil
             if mode == .hidden {
-                // Keep the last frame visible through the fade.
+                // Sink and fade, keeping the last frame visible.
+                let end = panel.frame.offsetBy(dx: 0, dy: -Self.rise)
                 NSAnimationContext.runAnimationGroup({ context in
-                    context.duration = 0.16
+                    context.duration = 0.18
+                    context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                    self.panel.animator().setFrame(end, display: true)
                     self.panel.animator().alphaValue = 0
                 }, completionHandler: { [weak self] in
                     if self?.mode == .hidden { self?.panel.orderOut(nil) }
@@ -63,11 +59,15 @@ final class RecordingHUD {
                 return
             }
             if previous == .hidden {
-                position()
+                // Rise into place from just below the resting position.
+                let rest = restingFrame()
+                panel.setFrame(rest.offsetBy(dx: 0, dy: -Self.rise), display: false)
                 panel.alphaValue = 0
                 panel.orderFrontRegardless()
                 NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.12
+                    context.duration = 0.22
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1.0)
+                    self.panel.animator().setFrame(rest, display: true)
                     self.panel.animator().alphaValue = 1
                 }
             }
@@ -90,7 +90,7 @@ final class RecordingHUD {
 /// A short history of voice energy. Sample by elapsed time so the wave moves
 /// at the same speed even when the main run loop misses a frame.
 struct VoiceWave {
-    static let count = 7
+    static let count = 9
     private var samples = [CGFloat](repeating: 0, count: count)
     private var lastTime: TimeInterval?
     private var fraction: CGFloat = 0
@@ -125,14 +125,18 @@ struct VoiceWave {
 final class HUDView: NSView {
     var wave = VoiceWave()
     var reduceMotion = false
-    var attached = false
+
+    static let height: CGFloat = 30
+    private static let barWidth: CGFloat = 2.5
+    private static let barPitch: CGFloat = 4.5
+    private static let barsWidth = CGFloat(VoiceWave.count - 1) * barPitch + barWidth
+    static let width = barsWidth + 26
+    private static let ink = NSColor(srgbRed: 0.96, green: 0.93, blue: 0.85, alpha: 1)
+
     // The middle responds first. Short, unequal delays on either side
     // let each syllable travel outwards without a synthetic oscillation.
-    private let delays = [5, 3, 1, 0, 2, 4, 6]
-    private let peaks: [CGFloat] = [7, 12, 16, 20, 14, 17, 8]
-    private let colors = (0..<VoiceWave.count).map { i in
-        NSColor(srgbRed: 1, green: 0.39 + CGFloat(i) * 0.069, blue: 0.22, alpha: 1)
-    }
+    private let delays = [7, 5, 3, 1, 0, 2, 4, 6, 8]
+    private let peaks: [CGFloat] = [9, 13, 16, 19, 20, 18, 15, 12, 8]
 
     func advance(transcribing: Bool, level: CGFloat) {
         wave.advance(to: ProcessInfo.processInfo.systemUptime, transcribing: transcribing, level: level)
@@ -141,51 +145,23 @@ final class HUDView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.black.setFill()
-        if attached {
-            // Continue the flat bottom edge and round only the new outer corner.
-            var rect = bounds
-            rect.origin.x -= 14
-            rect.size.width += 14
-            rect.size.height += 12
-            NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
-        } else {
-            NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14).fill()
-        }
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
 
-        let center = attached ? bounds.maxX - 23 : bounds.midX
-        let t = min(1, wave.processing / 0.16)
+        let t = min(1, wave.processing / 0.2)
         let blend = reduceMotion && wave.processing > 0 ? 1 : t * t * (3 - 2 * t)
+        let rest = Self.barWidth + 1.5
+        Self.ink.setFill()
         for i in 0..<VoiceWave.count {
-            let offset = CGFloat(i - 3)
-            let isDot = i % 2 == 1
-            if blend == 1 && !isDot { continue }
+            let offset = CGFloat(i) - CGFloat(VoiceWave.count - 1) / 2
             let amplitude = reduceMotion ? wave.energy : wave.amplitude(at: VoiceWave.count - 1 - delays[i])
-            let pulse = reduceMotion ? 1 : 0.5 + 0.5 * cos(wave.processing * 8 - offset * 0.85)
-            let width: CGFloat = 2.5 + (isDot ? blend * (0.5 + pulse) : 0)
-            let height = width + (1 - blend) * amplitude * (peaks[i] - 2.5)
-            let x = center + offset * 4
-            let alpha = isDot ? 1 - blend * 0.6 * (1 - pulse) : 1 - blend
-            colors[i].withAlphaComponent(alpha).setFill()
-            drawColumn(x: x, width: width, extent: (height - width) / 2, color: colors[i], alpha: alpha)
-        }
-    }
-
-    // Keep one steady dot per column. Grow the next pair continuously as
-    // the original waveform crosses each row, without rounding the audio.
-    private func drawColumn(x: CGFloat, width: CGFloat, extent: CGFloat, color: NSColor, alpha: CGFloat) {
-        let mid = bounds.midY
-        NSBezierPath(ovalIn: NSRect(x: x - width / 2, y: mid - width / 2, width: width, height: width)).fill()
-        let pitch: CGFloat = 3
-        for row in 1...3 {
-            let amount = min(1, extent / pitch - CGFloat(row - 1))
-            if amount <= 0 { break }
-            let radius = 0.75 + 0.45 * amount
-            let offset = CGFloat(row) * pitch
-            color.withAlphaComponent(alpha * amount).setFill()
-            for y in [mid - offset, mid + offset] {
-                NSBezierPath(ovalIn: NSRect(x: x - radius, y: y - radius,
-                                            width: 2 * radius, height: 2 * radius)).fill()
-            }
+            let speaking = rest + amplitude * (peaks[i] - rest)
+            // While transcribing, a low wave travels across the bars.
+            let pulse = reduceMotion ? 0.5 : 0.5 + 0.5 * sin(wave.processing * 7 - offset * 0.8)
+            let thinking = rest + pulse * 6
+            let height = speaking * (1 - blend) + thinking * blend
+            let x = bounds.midX + offset * Self.barPitch
+            let bar = NSRect(x: x - Self.barWidth / 2, y: bounds.midY - height / 2, width: Self.barWidth, height: height)
+            NSBezierPath(roundedRect: bar, xRadius: Self.barWidth / 2, yRadius: Self.barWidth / 2).fill()
         }
     }
 }

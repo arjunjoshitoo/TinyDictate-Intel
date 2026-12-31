@@ -3,7 +3,7 @@ import CoreAudio
 import Foundation
 
 /// Microphone enumeration and selection, preferring the built-in microphone
-/// over a Bluetooth headset (whose low-bandwidth mode hurts recognition).
+/// over headsets (a Bluetooth headset's low-bandwidth mode hurts recognition).
 struct MicrophoneDevice {
     let id: AudioDeviceID
     let name: String
@@ -52,19 +52,39 @@ enum Microphones {
     }
 
     /// The device to record from: the user's explicit choice, otherwise the
-    /// system default unless it is Bluetooth, in which case the built-in mic.
+    /// built-in microphone (so AirPods or other headsets are never used by
+    /// default), otherwise the system default.
     static func deviceToUse() -> AudioDeviceID? {
         let devices = inputDevices()
         if let chosen = UserDefaults.standard.object(forKey: defaultsKey) as? Int, chosen != 0,
            devices.contains(where: { $0.id == AudioDeviceID(chosen) }) {
             return AudioDeviceID(chosen)
         }
-        guard let fallback = defaultInputID() else { return nil }
-        if let current = devices.first(where: { $0.id == fallback }), current.isBluetooth,
-           let builtIn = devices.first(where: { $0.isBuiltIn }) {
-            return builtIn.id
+        if let builtIn = devices.first(where: { $0.isBuiltIn }) { return builtIn.id }
+        return defaultInputID()
+    }
+
+    static func uid(_ id: AudioDeviceID) -> CFString? {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID,
+                                              mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = withUnsafeMutablePointer(to: &value) { pointer in
+            AudioObjectGetPropertyData(id, &addr, 0, nil, &size, pointer)
         }
-        return fallback
+        guard status == noErr else { return nil }
+        return value?.takeRetainedValue()
+    }
+
+    static func nominalSampleRate(_ id: AudioDeviceID) -> Double? {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                              mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var rate: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &rate) == noErr, rate > 0 else { return nil }
+        return rate
     }
 
     static func selectedChoice() -> AudioDeviceID? {
